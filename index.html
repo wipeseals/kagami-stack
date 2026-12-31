@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ぺったん！かがみもち</title>
+<meta name="claude:search" content="お正月向けの3Dブラウザゲーム。前半は臼と杵の餅つきをリズムに合わせてタップし、後半は三方を左右に動かして落ちてくるおもちを鏡餅のように高く積み上げる。紅白と金の和風デザインで、点数と段位の画像をSNS用に保存できる。音ゲーと積みゲーの組み合わせ。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#c3121f">
+<link rel="stylesheet" href="styles/main.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body data-state="boot">
+<div id="app">
+  <canvas id="gl" aria-label="ゲーム画面"></canvas>
+
+  <div id="flash"></div>
+
+  <!-- 遊んでいる最中の表示 -->
+  <section id="s-play" class="screen">
+    <div id="topbar">
+      <div id="timer"><div id="timer-ring"></div><span id="timer-num">30</span></div>
+      <div id="score"><span id="score-num">0</span><span class="unit" data-t="pt">点</span></div>
+    </div>
+    <div id="combo"><span id="combo-num">0</span><span class="label" data-t="combo">コンボ</span></div>
+    <canvas id="rings" aria-hidden="true"></canvas>
+    <div id="stage-chip"><span data-t="mul">点数</span><b id="stage-mul">×1</b></div>
+    <div id="buffs">
+      <span data-b="haya" style="--c:#e3172b">速</span>
+      <span data-b="shizume" style="--c:#2f7a4a">静</span>
+      <span data-b="bai" style="--c:#d48a00">倍</span>
+    </div>
+    <div id="lean"><div id="lean-fill"></div><span data-t="lean">ぐらぐら</span></div>
+    <div id="tap-l" class="tapzone"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M26 6 12 20l14 14" /></svg></div>
+    <div id="tap-r" class="tapzone"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M14 6l14 14-14 14" /></svg></div>
+    <div id="stack-hint"></div>
+  </section>
+
+  <div id="pops"></div>
+
+  <!-- タイトル -->
+  <section id="s-title" class="screen">
+    <div class="maku" aria-hidden="true"></div>
+    <div class="title-box">
+      <h1 class="logo"><span class="logo-a">ぺったん！</span><span class="logo-b">かがみもち</span></h1>
+      <p class="sub" data-t="titleSub">おもちをついて、高く積もう</p>
+    </div>
+    <div class="title-bottom">
+      <p id="last-tower" class="last-tower" hidden><span data-t="lastTower">さっきの鏡餅</span> <b id="last-dan">0</b><span data-t="dan">段</span> <small id="last-mode"></small> <button id="btn-share-title" class="stl-mini" type="button"><span data-t="share"></span></button> <button id="btn-stl-title" class="stl-mini" type="button"><span data-t="saveStl"></span></button></p>
+      <div class="modes">
+        <div class="mode-col">
+          <div class="mode-pair">
+            <button id="btn-easy" class="btn mode"><span class="m-name" data-t="modeEasy">餅つき初心者</span><small data-t="modeEasySub"></small><em><span data-t="best">ベスト</span> <b id="best-easy">0</b></em></button>
+            <button id="btn-prac-easy" class="btn prac" type="button"><span data-t="practice">練習</span></button>
+          </div>
+          <button id="rec-easy" class="last-rec" type="button" hidden><span data-t="lastRec">前回</span> <b class="rec-dan"></b><span data-t="dan">段</span> <b class="rec-pt"></b><span data-t="pt">点</span><i data-t="openRec"></i></button>
+        </div>
+        <div class="mode-col">
+          <div class="mode-pair">
+            <button id="btn-kinga" class="btn mode gold"><span class="m-name" data-t="modeHard">謹賀新年モード</span><small data-t="modeHardSub"></small><em><span data-t="best">ベスト</span> <b id="best-kinga">0</b></em></button>
+            <button id="btn-prac-kinga" class="btn prac gold" type="button"><span data-t="practice">練習</span></button>
+          </div>
+          <button id="rec-kinga" class="last-rec" type="button" hidden><span data-t="lastRec">前回</span> <b class="rec-dan"></b><span data-t="dan">段</span> <b class="rec-pt"></b><span data-t="pt">点</span><i data-t="openRec"></i></button>
+        </div>
+      </div>
+      <div class="row">
+        <button id="btn-sound" class="chip"><span data-t="sound">音</span><span class="state">オン</span></button>
+        <button id="btn-voice" class="chip"><span data-t="voice">声</span><span class="state">オン</span></button>
+        <button id="btn-buzz" class="chip"><span data-t="buzz">ふるえ</span><span class="state">オン</span></button>
+        <button id="btn-credits" class="chip"><span data-t="credits">クレジット</span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 餅つきの説明 -->
+  <section id="s-pound-intro" class="screen">
+    <div class="card">
+      <p class="step">その一<span class="mode-tag" id="pound-mode"></span></p>
+      <h2><span data-t="poundHead">餅つき</span><small id="pound-sec">30秒</small></h2>
+      <div class="how">
+        <div class="how-row"><i class="ico ring"></i><p data-t="poundHow1"></p></div>
+        <div class="how-row"><i class="ico hand"></i><p data-t="poundHow2"></p></div>
+        <div class="how-row" id="how-hard"><i class="ico pair"></i><p data-t="poundHow3"></p></div>
+        <div class="how-row"><i class="ico up"></i><p data-t="poundHow4"></p></div>
+      </div>
+      <p class="go" data-t="tapToStart">タップでスタート</p>
+      <p class="hint" data-t="keyHint"></p>
+    </div>
+  </section>
+
+  <section id="s-count" class="screen"><div id="count-num">3</div></section>
+
+  <!-- 練習 (ためし打ちでずれを合わせる) -->
+  <section id="s-prac-intro" class="screen">
+    <div class="card">
+      <p class="step"><span data-t="practice">練習</span><span class="mode-tag" id="prac-mode"></span></p>
+      <h2 data-t="pracHead">ためし打ち</h2>
+      <div class="how">
+        <div class="how-row"><i class="ico ring"></i><p data-t="pracHow1"></p></div>
+        <div class="how-row"><i class="ico up"></i><p data-t="pracHow2"></p></div>
+      </div>
+      <p class="go" data-t="tapToStart">タップでスタート</p>
+      <p class="hint" data-t="keyHint"></p>
+    </div>
+  </section>
+
+  <section id="s-prac-end" class="screen">
+    <div class="card">
+      <h2 id="prac-title"></h2>
+      <p id="prac-detail" class="note"></p>
+      <div class="r-again">
+        <button id="btn-prac-go" class="btn"><span data-t="pracGo">本番へ</span></button>
+        <button id="btn-prac-again" class="btn white"><span data-t="pracAgain">もう一回</span></button>
+        <button id="btn-prac-title" class="btn white"><span data-t="toTitle">タイトルへ</span></button>
+      </div>
+      <button id="btn-prac-reset" class="chip" type="button" hidden><span data-t="pracReset"></span></button>
+    </div>
+  </section>
+
+  <!-- 餅つきの結果 -->
+  <section id="s-pound-end" class="screen">
+    <div class="card">
+      <h2 data-t="poundDone">つきあがり！</h2>
+      <p class="pe-score"><b id="pe-score">0</b><span data-t="pt">点</span></p>
+      <div class="stats">
+        <div><span data-t="statPerfect"></span><b id="pe-perfect">0</b></div>
+        <div><span data-t="statGood"></span><b id="pe-good">0</b></div>
+        <div><span data-t="statMiss"></span><b id="pe-miss">0</b></div>
+        <div><span data-t="statCombo"></span><b id="pe-combo">0</b></div>
+        <div class="wide"><span data-t="statStage"></span><b id="pe-stage">—</b></div>
+      </div>
+      <div class="neba"><span data-t="neba">ねばり</span><b id="pe-neba">もっちり</b></div>
+      <p class="note" data-t="nebaNote0"></p>
+      <p class="note gold" id="pe-gold" data-t="goldChance" hidden></p>
+      <button id="btn-next" class="btn"><span data-t="next">つぎ</span></button>
+    </div>
+  </section>
+
+  <!-- 積み上げの説明 -->
+  <section id="s-stack-intro" class="screen">
+    <div class="card">
+      <p class="step">その二<span class="mode-tag" id="stack-mode"></span></p>
+      <h2><span data-t="stackHead">積み上げ</span><small id="stack-sec">40秒</small></h2>
+      <div class="how">
+        <div class="how-row"><i class="ico lr"></i><p data-t="stackHow1"></p></div>
+        <div class="how-row"><i class="ico drop"></i><p data-t="stackHow2"></p></div>
+        <div class="how-row"><i class="ico tilt"></i><p data-t="stackHow3"></p></div>
+      </div>
+      <p class="kinds-head" data-t="kindsHead"></p>
+      <div class="kinds">
+        <div><span class="thumbs"><img data-thumb="kani" alt=""><img data-thumb="datemaki" alt=""></span><i class="coin" style="--c:#d48a00">倍</i><p data-t="baiDesc"></p></div>
+        <div><span class="thumbs"><img data-thumb="ebi" alt=""><img data-thumb="renkon" alt=""></span><i class="coin" style="--c:#e3172b">速</i><p data-t="hayaDesc"></p></div>
+        <div><span class="thumbs"><img data-thumb="kamaboko" alt=""><img data-thumb="shiitake" alt=""></span><i class="coin" style="--c:#2f7a4a">静</i><p data-t="shizumeDesc"></p></div>
+        <div class="toys"><span class="thumbs"><img data-thumb="kendama" alt=""><img data-thumb="hagoita" alt=""><img data-thumb="tako" alt=""></span><i class="coin no"></i><p data-t="toyDesc"></p></div>
+        <div class="mochis"><span class="thumbs"><img data-thumb="koge" alt=""><img data-thumb="anko" alt=""><img data-thumb="zunda" alt=""></span><p data-t="mochiNote"></p></div>
+      </div>
+      <p class="go" data-t="tapToStart">タップでスタート</p>
+      <p class="hint" data-t="keyHint2"></p>
+    </div>
+  </section>
+
+  <!-- 結果 -->
+  <section id="s-result" class="screen">
+    <div class="result">
+      <div id="r-ink" class="ink" aria-label="謹賀新年"></div>
+      <p class="r-head"><span data-t="resultHead">今年の鏡餅</span><small id="r-mode"></small></p>
+      <div class="r-main">
+        <div class="r-totalbox">
+          <span class="r-label" data-t="total">とくてん</span>
+          <p class="r-total"><b id="r-total">0</b><span data-t="pt">点</span></p>
+          <p id="r-best" class="r-badge" data-t="newBest" hidden></p>
+          <p id="r-crash" class="r-badge crash" data-t="crash" hidden></p>
+        </div>
+        <div class="r-stamp"><span id="r-rank"></span></div>
+      </div>
+      <div class="r-rows">
+        <div><span data-t="poundScore"></span><b id="r-pound">0</b></div>
+        <div><span data-t="stackScore"></span><b id="r-stack">0</b></div>
+        <div><span data-t="height"></span><b><span id="r-dan">0</span><small data-t="dan">段</small></b></div>
+        <div><span data-t="neba"></span><b id="r-neba"></b></div>
+      </div>
+      <div id="card-wrap" class="no-tap">
+        <img id="card-img" alt="結果の画像">
+        <p class="hint" data-t="shareHint"></p>
+      </div>
+      <div class="r-share">
+        <button id="btn-save" class="btn small"><span data-t="saveImg"></span></button>
+        <button id="btn-stl" class="btn small white"><span data-t="saveStl"></span></button>
+        <button id="btn-share" class="btn small" hidden><span data-t="share"></span></button>
+        <button id="btn-copy" class="btn small white"><span data-t="copyText"></span></button>
+        <a id="btn-x" class="btn small ink" target="_blank" rel="noopener"><span data-t="postX"></span></a>
+        <a id="btn-bsky" class="btn small ink" target="_blank" rel="noopener"><span data-t="postBsky"></span></a>
+      </div>
+      <p id="share-text" class="share-text no-tap"></p>
+      <div class="r-again">
+        <button id="btn-again" class="btn"><span data-t="again"></span></button>
+        <button id="btn-title" class="btn white"><span data-t="toTitle"></span></button>
+      </div>
+    </div>
+  </section>
+
+  <div id="credits" class="no-tap">
+    <div class="card">
+      <h2 data-t="credits">クレジット</h2>
+      <ul id="credit-list"></ul>
+      <p class="note" data-t="creditSound"></p>
+      <button id="btn-credits-close" class="btn small"><span data-t="close">とじる</span></button>
+    </div>
+  </div>
+  <div id="toast"></div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
